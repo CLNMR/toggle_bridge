@@ -15,6 +15,7 @@ class AccountConnection extends ConsumerStatefulWidget {
 
 class _AccountConnectionState extends ConsumerState<AccountConnection> {
   final _tokenController = TextEditingController();
+  final _tokenFocusNode = FocusNode();
   bool _isConnecting = false;
   bool _showToken = false;
   String? _error;
@@ -22,12 +23,18 @@ class _AccountConnectionState extends ConsumerState<AccountConnection> {
   @override
   void dispose() {
     _tokenController.dispose();
+    _tokenFocusNode.dispose();
     super.dispose();
   }
 
   Future<void> _connect() async {
     final token = _tokenController.text.trim();
+    print('[DEBUG AccountConnection] _connect() called');
+    print('[DEBUG AccountConnection] Token length: ${token.length}');
+    print('[DEBUG AccountConnection] Token (first 8 chars): ${token.length > 8 ? token.substring(0, 8) : token}...');
+
     if (token.isEmpty) {
+      print('[DEBUG AccountConnection] Token is empty, showing error');
       setState(() => _error = 'Please enter your API token');
       return;
     }
@@ -37,13 +44,17 @@ class _AccountConnectionState extends ConsumerState<AccountConnection> {
       _error = null;
     });
 
+    print('[DEBUG AccountConnection] Calling authStateProvider.login()...');
     final success = await ref.read(authStateProvider.notifier).login(token);
+    print('[DEBUG AccountConnection] Login result: $success');
 
     setState(() {
       _isConnecting = false;
       if (!success) {
-        _error = 'Failed to connect. Please check your API token.';
+        print('[DEBUG AccountConnection] Login failed, showing error message');
+        _error = 'Failed to connect. This could be due to an invalid API token or rate limiting (wait 1 hour and retry).';
       } else {
+        print('[DEBUG AccountConnection] Login succeeded, clearing token field');
         _tokenController.clear();
       }
     });
@@ -170,8 +181,10 @@ class _AccountConnectionState extends ConsumerState<AccountConnection> {
 
             NeuTextField(
               controller: _tokenController,
+              focusNode: _tokenFocusNode,
               hintText: 'Paste your API token here',
               obscureText: !_showToken,
+              onTap: () => _tokenFocusNode.requestFocus(),
               suffixIcon: IconButton(
                 icon: Icon(
                   _showToken ? Icons.visibility_off : Icons.visibility,

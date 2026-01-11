@@ -25,11 +25,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<bool> login(String apiToken) async {
+    print('[DEBUG AuthNotifier] login() called with token length: ${apiToken.length}');
     try {
+      print('[DEBUG AuthNotifier] Calling _repository.login()...');
       final authState = await _repository.login(apiToken);
+      print('[DEBUG AuthNotifier] Repository login succeeded');
+      print('[DEBUG AuthNotifier] isAuthenticated: ${authState.isAuthenticated}');
+      print('[DEBUG AuthNotifier] email: ${authState.email}');
       state = authState;
       return true;
     } catch (e) {
+      print('[DEBUG AuthNotifier] Login failed with exception: $e');
+      print('[DEBUG AuthNotifier] Exception type: ${e.runtimeType}');
       return false;
     }
   }

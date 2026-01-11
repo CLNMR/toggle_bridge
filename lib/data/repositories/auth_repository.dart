@@ -73,7 +73,12 @@ class AuthRepository {
     final token = prefs.getString(_tokenKey);
     final workspaceId = prefs.getInt(_workspaceKey);
 
+    print('[DEBUG AuthRepository] initialize() called');
+    print('[DEBUG AuthRepository] Stored token exists: ${token != null && token.isNotEmpty}');
+    print('[DEBUG AuthRepository] Stored workspaceId: $workspaceId');
+
     if (token == null || token.isEmpty) {
+      print('[DEBUG AuthRepository] No stored token, returning unauthenticated state');
       return const AuthState();
     }
 
@@ -81,6 +86,7 @@ class AuthRepository {
 
     try {
       // Fetch user info and workspaces
+      print('[DEBUG AuthRepository] Verifying stored token with API...');
       final userData = await _api.getMe();
       final workspaces = await _api.getWorkspaces();
 
@@ -93,6 +99,7 @@ class AuthRepository {
         }
       }
 
+      print('[DEBUG AuthRepository] Token verified successfully');
       return AuthState(
         isAuthenticated: true,
         apiToken: token,
@@ -102,10 +109,26 @@ class AuthRepository {
         fullName: userData['fullname'] as String?,
       );
     } catch (e) {
-      // Token might be invalid or network error
-      // Return partial state, user can re-authenticate
+      print('[DEBUG AuthRepository] initialize() failed: $e');
+      print('[DEBUG AuthRepository] Exception type: ${e.runtimeType}');
+
+      // Check if this is an auth error (invalid token) vs network/rate limit error
+      final isAuthError = e.toString().contains('401') ||
+                          e.toString().contains('403') ||
+                          e.toString().contains('Authentication');
+
+      if (isAuthError) {
+        // Token is invalid, clear it and require re-authentication
+        print('[DEBUG AuthRepository] Auth error - token invalid, clearing');
+        await prefs.remove(_tokenKey);
+        _apiClient.setApiToken(null);
+        return const AuthState();
+      }
+
+      // Network or rate limit error - trust the stored token
+      print('[DEBUG AuthRepository] Network/rate limit error - trusting stored token');
       return AuthState(
-        isAuthenticated: false,
+        isAuthenticated: true,
         apiToken: token,
         selectedWorkspaceId: workspaceId,
       );
@@ -114,13 +137,22 @@ class AuthRepository {
 
   // Login with API token
   Future<AuthState> login(String apiToken) async {
+    print('[DEBUG AuthRepository] login() called');
+    print('[DEBUG AuthRepository] Setting API token on client...');
     _apiClient.setApiToken(apiToken);
+    print('[DEBUG AuthRepository] API client hasToken: ${_apiClient.hasToken}');
 
     try {
+      print('[DEBUG AuthRepository] Calling _api.getMe()...');
       final userData = await _api.getMe();
+      print('[DEBUG AuthRepository] getMe() succeeded: $userData');
+
+      print('[DEBUG AuthRepository] Calling _api.getWorkspaces()...');
       final workspaces = await _api.getWorkspaces();
+      print('[DEBUG AuthRepository] getWorkspaces() returned ${workspaces.length} workspaces');
 
       final defaultWorkspaceId = userData['default_workspace_id'] as int?;
+      print('[DEBUG AuthRepository] defaultWorkspaceId: $defaultWorkspaceId');
 
       // Save credentials
       final prefs = await SharedPreferences.getInstance();
@@ -128,6 +160,7 @@ class AuthRepository {
       if (defaultWorkspaceId != null) {
         await prefs.setInt(_workspaceKey, defaultWorkspaceId);
       }
+      print('[DEBUG AuthRepository] Credentials saved to SharedPreferences');
 
       return AuthState(
         isAuthenticated: true,
@@ -138,6 +171,8 @@ class AuthRepository {
         fullName: userData['fullname'] as String?,
       );
     } catch (e) {
+      print('[DEBUG AuthRepository] login() failed with exception: $e');
+      print('[DEBUG AuthRepository] Exception type: ${e.runtimeType}');
       _apiClient.setApiToken(null);
       rethrow;
     }

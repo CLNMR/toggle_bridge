@@ -31,24 +31,39 @@ class ApiClient {
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
+        print('[DEBUG ApiClient] onRequest: ${options.method} ${options.uri}');
         // Wait for rate limiter
         await _rateLimiter.waitForSlot();
 
         // Add auth header if token is set
         if (_apiToken != null) {
-          final credentials = base64Encode(utf8.encode('$_apiToken:api_token'));
+          final authString = '$_apiToken:api_token';
+          final credentials = base64Encode(utf8.encode(authString));
           options.headers['Authorization'] = 'Basic $credentials';
+          print('[DEBUG ApiClient] Auth string format: [TOKEN]:api_token');
+          print('[DEBUG ApiClient] Token length: ${_apiToken!.length}');
+          print('[DEBUG ApiClient] Token first 8 chars: ${_apiToken!.substring(0, _apiToken!.length > 8 ? 8 : _apiToken!.length)}');
+          print('[DEBUG ApiClient] Base64 credentials: $credentials');
+          print('[DEBUG ApiClient] Full URL: ${options.uri}');
+          print('[DEBUG ApiClient] Headers: ${options.headers}');
+        } else {
+          print('[DEBUG ApiClient] WARNING: No API token set!');
         }
 
         handler.next(options);
       },
       onResponse: (response, handler) {
+        print('[DEBUG ApiClient] onResponse: ${response.statusCode} for ${response.requestOptions.uri}');
+        print('[DEBUG ApiClient] Response data type: ${response.data.runtimeType}');
         _rateLimiter.recordRequest();
         _rateLimiter.updateFromHeaders(response.headers.map);
         _rateLimiter.recordSuccess();
         handler.next(response);
       },
       onError: (error, handler) {
+        print('[DEBUG ApiClient] onError: ${error.type} - ${error.message}');
+        print('[DEBUG ApiClient] Error response status: ${error.response?.statusCode}');
+        print('[DEBUG ApiClient] Error response data: ${error.response?.data}');
         _rateLimiter.recordRequest();
         _rateLimiter.recordFailure();
 
@@ -65,7 +80,15 @@ class ApiClient {
   ApiStats get stats => _rateLimiter.stats;
 
   void setApiToken(String? token) {
-    _apiToken = token;
+    // Trim whitespace and validate
+    final cleanToken = token?.trim();
+    print('[DEBUG ApiClient] setApiToken() called');
+    print('[DEBUG ApiClient] Original token length: ${token?.length ?? 0}');
+    print('[DEBUG ApiClient] Cleaned token length: ${cleanToken?.length ?? 0}');
+    if (token != null && cleanToken != null && token.length != cleanToken.length) {
+      print('[DEBUG ApiClient] WARNING: Token had whitespace that was trimmed!');
+    }
+    _apiToken = cleanToken;
   }
 
   bool get hasToken => _apiToken != null && _apiToken!.isNotEmpty;
@@ -158,6 +181,7 @@ class ApiClient {
           code: statusCode.toString(),
           originalError: e,
         );
+      case 402:  // Toggl uses 402 for rate limiting (not 429)
       case 429:
         int? remaining;
         int? resetsIn;
