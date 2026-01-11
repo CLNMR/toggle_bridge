@@ -1,5 +1,12 @@
 class ApiConstants {
-  static const String baseUrl = 'https://api.track.toggl.com/api/v9';
+  // Set to true to use mock server at localhost:8080
+  // Run: dart run tools/mock_toggl_server.dart
+  static const bool useMockServer = true;
+
+  static const String _prodUrl = 'https://api.track.toggl.com/api/v9';
+  static const String _mockUrl = 'http://localhost:8080/api/v9';
+
+  static String get baseUrl => useMockServer ? _mockUrl : _prodUrl;
   static const String userAgent = 'ToggleBridge/1.0.0';
 
   // Endpoints
